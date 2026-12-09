@@ -1,4 +1,6 @@
 #include "app/session.hpp"
+
+#include <fstream>
 #include "app/world_router.hpp"
 #include "core/hash.hpp"
 #include "wire/combat_projection.hpp"
@@ -876,6 +878,18 @@ std::shared_ptr<LogicalSession> Sessions::create(const std::string& account_toke
   // Only op49 may share a logical group. The newest group owns account control.
   auto state = std::make_shared<LogicalSession>();
   state->group = next_group_++;
+  // admin star: names listed in data/local/admins.txt show a ★ suffix
+  {
+    std::ifstream admins("data/local/admins.txt");
+    std::string line;
+    while (std::getline(admins, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (!line.empty() && line == state->name) {
+        state->name += " \u2605";
+        break;
+      }
+    }
+  }
   bind_identity(*state, identity);
   do {
     state->connection_token = random_connection_token();

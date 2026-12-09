@@ -830,33 +830,46 @@ bool Guests::grant_supers_once(const std::string& token, std::uint32_t super_cou
     }
   }
 
-  // ---- 3. "ivan" owns every petal type at Super rarity ----
-  if (name == "ivan" || name == "Ivan" || name == "IVAN") {
-    Transaction transaction(db_);
-    for (std::uint32_t type = 1; type <= 117; ++type) {
-      if (type == 104) continue;
-      Statement insert(db_,
-                       "INSERT INTO inventory(account,type,rarity,count) VALUES(?1,?2,7,1) "
-                       "ON CONFLICT(account,type,rarity) DO UPDATE SET count=max(count,1)");
-      insert.text(db_, 1, token);
-      insert.integer(db_, 2, type);
-      insert.step(db_);
+  // ---- 3. special accounts: ivan / 管理员 ----
+  {
+    bool admin = false;
+    {
+      std::ifstream admins(florr_data_dir() + "/admins.txt");
+      std::string line;
+      while (std::getline(admins, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty() && line == name) admin = true;
+      }
     }
-    for (std::uint32_t slot = 0; slot < 5; ++slot) {
-      Statement equip(db_, "INSERT INTO equipment(account,slot,type,rarity) VALUES(?1,?2,?3,7) "
-                           "ON CONFLICT(account,slot) DO UPDATE SET type=excluded.type, rarity=7");
-      equip.text(db_, 1, token);
-      equip.integer(db_, 2, static_cast<std::int64_t>(slot));
-      equip.integer(db_, 3, static_cast<std::int64_t>(slot + 1));
-      equip.step(db_);
+    if (name == "ivan" || name == "Ivan" || name == "IVAN" || admin) {
+      Transaction transaction(db_);
+      for (std::uint32_t type = 1; type <= 117; ++type) {
+        if (type == 104) continue;
+        for (std::uint32_t rarity = 0; rarity <= 7; ++rarity) {
+          Statement insert(db_,
+                           "INSERT INTO inventory(account,type,rarity,count) VALUES(?1,?2,?3,10) "
+                           "ON CONFLICT(account,type,rarity) DO UPDATE SET count=max(count,10)");
+          insert.text(db_, 1, token);
+          insert.integer(db_, 2, type);
+          insert.integer(db_, 3, rarity);
+          insert.step(db_);
+        }
+      }
+      for (std::uint32_t slot = 0; slot < 5; ++slot) {
+        Statement equip(db_,
+                        "INSERT INTO equipment(account,slot,type,rarity) VALUES(?1,?2,?3,7) "
+                        "ON CONFLICT(account,slot) DO UPDATE SET type=excluded.type, rarity=7");
+        equip.text(db_, 1, token);
+        equip.integer(db_, 2, static_cast<std::int64_t>(slot));
+        equip.integer(db_, 3, static_cast<std::int64_t>(slot * 7 + 1));
+        equip.step(db_);
+      }
+      transaction.commit();
+      std::ofstream trace(florr_data_dir() + "/claim.log", std::ios::app);
+      trace << "special name=" << name << " admin=" << (admin ? 1 : 0) << "\n";
     }
-    transaction.commit();
   }
 
-  {
-    std::ofstream trace(florr_data_dir() + "/claim.log", std::ios::app);
-    trace << "grant name=[" << name << "] token=" << token << "\n";
-  }
   if (!name.empty()) {
     owners[name] = token;
     write_owners(owners_path, owners);
