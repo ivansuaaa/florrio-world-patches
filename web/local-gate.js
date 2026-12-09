@@ -195,6 +195,11 @@
       localStorage.setItem('cp6_local_name', body.name);
       localStorage.setItem('cp6_local_token', body.token);
       window.__worldGate.name = body.name;
+      try {
+        await fetch(`/local/claim?name=${encodeURIComponent(body.name)}`, { cache: 'no-store' });
+      } catch (error) {
+        /* 名字认领失败也不阻塞进游戏 */
+      }
       layer.remove();
       window.__worldGate.ready = true;
       setTimeout(autoEnter, 400);

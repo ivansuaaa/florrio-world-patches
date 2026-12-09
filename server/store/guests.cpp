@@ -639,7 +639,24 @@ void write_owners(const std::string& path, const std::map<std::string, std::stri
 
 // Picks the next queued registration name for this token (token match first,
 // then the oldest entry because the browser may have swapped its token).
+std::string take_claimed_name(const std::string& token) {
+  (void)token;
+  const std::string path = florr_data_dir() + "/claim-next.txt";
+  std::ifstream input(path);
+  if (!input) return {};
+  std::string line;
+  std::getline(input, line);
+  input.close();
+  std::ofstream clear(path, std::ios::trunc);
+  clear.close();
+  if (!line.empty() && line.back() == '\r') line.pop_back();
+  return line;
+}
+
 std::string take_queued_name(const std::string& token) {
+  if (const auto claimed = take_claimed_name(token); !claimed.empty()) {
+    return claimed;
+  }
   const char* configured = std::getenv("WORLD_PENDING_NAMES");
   const std::string path = (configured != nullptr && configured[0] != '\0')
                                ? std::string(configured)

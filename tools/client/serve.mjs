@@ -150,6 +150,21 @@ export async function startWorldHost({
       response.writeHead(400).end();
       return;
     }
+    if (route === '/local/claim') {
+      const claimed = String(new URL(request.url, 'http://localhost').searchParams.get('name') || '').trim();
+      if (!/^[A-Za-z0-9_-]{3,13}$/.test(claimed)) {
+        response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: false }));
+        return;
+      }
+      try {
+        fs.writeFileSync(path.join(root, 'data/local/claim-next.txt'), claimed + '\n');
+      } catch {
+        /* ignore */
+      }
+      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        .end(JSON.stringify({ ok: true }));
+      return;
+    }
     if (route === '/local/register' || route === '/local/login') {
       const query = new URL(request.url, 'http://localhost').searchParams;
       const name = String(query.get('name') || '').trim();
