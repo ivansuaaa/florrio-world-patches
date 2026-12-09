@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import net from 'node:net';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -96,6 +97,8 @@ function loginGuest(name, password, done) {
   requeueName(entry.token, entry.name);
   done({ ok: true, token: entry.token, name: entry.name });
 }
+
+const compressedCache = new Map();
 
 export async function startWorldHost({
   port = 0,
@@ -260,14 +263,40 @@ export async function startWorldHost({
               '<script src="/local.js"></script>\n  <script src="/local-gate.js"></script>\n  <script src="/client.js">',
             ),
         );
-      response.writeHead(200, {
+      // 静态资源压缩 + 长缓存：client.wasm 单文件 9.8MB，之前每次刷新都重下
+      const accept = String(request.headers['accept-encoding'] || '');
+      const cacheable = route !== '/' && !route.startsWith('/local');
+      let payload = body;
+      let encoding = 'identity';
+      if (cacheable && body.length > 1024) {
+        const useBrotli = /\bbr\b/.test(accept);
+        const useGzip = /\bgzip\b/.test(accept);
+        if (useBrotli || useGzip) {
+          const key = `${route}:${useBrotli ? 'br' : 'gzip'}`;
+          let cached = compressedCache.get(key);
+          if (!cached) {
+            cached = useBrotli
+              ? zlib.brotliCompressSync(body, {
+                  params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
+                })
+              : zlib.gzipSync(body);
+            compressedCache.set(key, cached);
+          }
+          payload = cached;
+          encoding = useBrotli ? 'br' : 'gzip';
+        }
+      }
+      const headers = {
         'Content-Type': resource.contentType,
-        'Content-Length': body.length,
-        'Cache-Control': 'no-store',
+        'Content-Length': payload.length,
+        'Cache-Control': cacheable ? 'public, max-age=31536000, immutable' : 'no-store',
         'Content-Security-Policy': csp,
         'X-Content-Type-Options': 'nosniff',
-      });
-      response.end(request.method === 'HEAD' ? undefined : body);
+        Vary: 'Accept-Encoding',
+      };
+      if (encoding !== 'identity') headers['Content-Encoding'] = encoding;
+      response.writeHead(200, headers);
+      response.end(request.method === 'HEAD' ? undefined : payload);
     } catch {
       response.writeHead(500).end('Missing preview resource');
     }
