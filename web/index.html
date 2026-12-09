@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>florr.io · local client resource preview</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#181818" />
+    <link rel="icon" href="/favicon-32x32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <style>
+      @font-face { font-family: Game; font-style: normal; font-weight: 700; src: url('/Ubuntu-B.ttf') format('truetype'); }
+      :root { --sat: env(safe-area-inset-top); --sar: env(safe-area-inset-right); --sab: env(safe-area-inset-bottom); --sal: env(safe-area-inset-left); }
+      html,body,#canvas { border:0; margin:0; padding:0; overflow:hidden; }
+      body { background:#181818; position:fixed; width:100%; height:100%; }
+      #canvas,#canvasOverlay { position:fixed; inset:0; width:100%; height:100%; width:100dvw; height:100dvh; }
+      #canvasOverlay { pointer-events:none; }
+      #canvas[data-fake-landscape="true"],#textInputContainer[data-fake-landscape="true"] { width:100dvh; height:100dvw; transform:translate(100dvw,0) rotate(90deg); transform-origin:left top; }
+      #textInputContainer { position:fixed; pointer-events:none; }
+      .textInput { background:transparent; font-family:Game,'Microsoft YaHei',sans-serif; font-weight:700; padding:0; border:0; outline:none; pointer-events:all; }
+      #status-container { color:white; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); font:700 32px sans-serif; text-align:center; }
+      #status-container small { font-size:50%; }
+      #xsolla-container { display:none; }
+      #local-network-status { position:fixed; z-index:2; bottom:24px; left:50%; transform:translateX(-50%); max-width:80%; padding:10px 16px; border-radius:6px; background:#342510; color:white; font:700 16px Game,sans-serif; text-align:center; pointer-events:none; }
+    </style>
+  </head>
+  <body>
+    <div id="preroll"></div>
+    <div id="xsolla-container">
+      <div id="xsolla-container2"><div id="xsolla-close"></div></div>
+    </div>
+    <div id="status-container">
+      <span id="loading">Loading...</span>
+      <span id="unsupported" style="display:none">Unsupported browser</span>
+      <span id="errorDialog" style="display:none">Client could not load</span>
+    </div>
+    <canvas id="canvas" oncontextmenu="return false;"></canvas>
+    <div style="font-family:Game;display:none">&nbsp;花</div>
+    <div id="textInputContainer"></div>
+    <div id="local-network-status" role="status" hidden></div>
+    <script>
+      // This shell is ours. The separate client.js and client.wasm are unmodified.
+      window.cp6 = {};
+      window.Module = {
+        canvas: document.getElementById('canvas'),
+        locateFile: (name) => '/' + name,
+        onRuntimeInitialized: () => { document.getElementById('loading').style.display='none'; },
+        onAbort: () => {
+          document.getElementById('loading').style.display='none';
+          document.getElementById('canvas').style.display='none';
+          document.getElementById('errorDialog').style.display='block';
+        }
+      };
+      window.baseHref = '/';
+      window.versionHash = '8dc46ade67d906996cddb2913fa0dda2966e98be';
+    </script>
+    <script src="/client.js"></script>
+  </body>
+</html>
