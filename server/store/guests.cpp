@@ -845,7 +845,7 @@ bool Guests::grant_supers_once(const std::string& token, std::uint32_t super_cou
       Transaction transaction(db_);
       for (std::uint32_t type = 1; type <= 117; ++type) {
         if (type == 104) continue;
-        for (std::uint32_t rarity = 0; rarity <= 7; ++rarity) {
+        for (std::uint32_t rarity = 0; rarity <= 8; ++rarity) {
           Statement insert(db_,
                            "INSERT INTO inventory(account,type,rarity,count) VALUES(?1,?2,?3,10) "
                            "ON CONFLICT(account,type,rarity) DO UPDATE SET count=max(count,10)");
@@ -857,8 +857,8 @@ bool Guests::grant_supers_once(const std::string& token, std::uint32_t super_cou
       }
       for (std::uint32_t slot = 0; slot < 5; ++slot) {
         Statement equip(db_,
-                        "INSERT INTO equipment(account,slot,type,rarity) VALUES(?1,?2,?3,7) "
-                        "ON CONFLICT(account,slot) DO UPDATE SET type=excluded.type, rarity=7");
+                        "INSERT INTO equipment(account,slot,type,rarity) VALUES(?1,?2,?3,8) "
+                        "ON CONFLICT(account,slot) DO UPDATE SET type=excluded.type, rarity=8");
         equip.text(db_, 1, token);
         equip.integer(db_, 2, static_cast<std::int64_t>(slot));
         equip.integer(db_, 3, static_cast<std::int64_t>(slot * 7 + 1));

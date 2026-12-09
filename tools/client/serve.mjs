@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
-import fs from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import zlib from 'node:zlib';
 import net from 'node:net';
 import path from 'node:path';
@@ -145,7 +146,7 @@ export async function startWorldHost({
   let backendPort, child;
   const sockets = new Set();
   const upstreamSockets = new Set();
-  const server = http.createServer(async (request, response) => {
+  const requestHandler = async (request, response) => {
     let route;
     try {
       route = new URL(request.url, 'http://localhost').pathname;
@@ -300,12 +301,14 @@ export async function startWorldHost({
     } catch {
       response.writeHead(500).end('Missing preview resource');
     }
-  });
+  };
+
+  const server = http.createServer(requestHandler);
   server.on('connection', (socket) => {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
   });
-  server.on('upgrade', (request, socket, head) => {
+  const upgradeHandler = (request, socket, head) => {
     const fail = (status) =>
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     if (!backendPort) {
@@ -341,11 +344,45 @@ export async function startWorldHost({
     upstream.on('error', () => socket.destroy());
     socket.on('error', () => upstream.destroy());
     socket.on('close', () => upstream.destroy());
-  });
+  };
+
+  server.on('upgrade', upgradeHandler);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, hostAddress, resolve);
   });
+
+  // Inline TLS: 玩家直接连这里，省掉 tlsfront 那一跳
+  let tlsServer = null;
+  let tlsCertPath = null;
+  const httpsPort = Number(process.env.WORLD_HTTPS_PORT || 0);
+  if (httpsPort > 0) {
+    const certDir =
+      process.env.TLS_CERT_DIR || path.join(process.env.HOME || '.', 'florrio-tls', 'certs-ip');
+    tlsCertPath = path.join(certDir, 'fullchain.pem');
+    const readCert = () => ({
+      cert: readFileSync(tlsCertPath),
+      key: readFileSync(path.join(certDir, 'key.pem')),
+    });
+    tlsServer = https.createServer({ ...readCert(), minVersion: 'TLSv1.2' }, requestHandler);
+    tlsServer.on('upgrade', upgradeHandler);
+    tlsServer.on('connection', (socket) => {
+      sockets.add(socket);
+      socket.on('close', () => sockets.delete(socket));
+    });
+    await new Promise((resolve, reject) => {
+      tlsServer.once('error', reject);
+      tlsServer.listen(httpsPort, '0.0.0.0', resolve);
+    });
+    // 证书热加载：续期后无需重启
+    setInterval(() => {
+      try {
+        tlsServer.setSecureContext(readCert());
+      } catch {
+        /* 保留旧证书 */
+      }
+    }, 300000).unref();
+  }
   const url = `http://localhost:${server.address().port}/`;
   if (!['127.0.0.1', '0.0.0.0'].includes(hostAddress)) throw new Error('Invalid preview bind address');
   if (hostAddress === '0.0.0.0' && !origin) throw new Error('WORLD_PUBLIC_ORIGIN is required for public binding');
@@ -362,7 +399,9 @@ export async function startWorldHost({
       for (const socket of sockets) socket.destroy();
       for (const socket of upstreamSockets) socket.destroy();
       server.closeAllConnections();
+      tlsServer?.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
+      if (tlsServer) await new Promise((resolve) => tlsServer.close(resolve));
       if (child && child.exitCode === null && child.signalCode === null && child.pid) {
         child.kill('SIGTERM');
         const killTimeout = setTimeout(() => child.kill('SIGKILL'), 2000);
